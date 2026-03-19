@@ -1,4 +1,4 @@
-use std::ops::{Add, Div, Index, IndexMut, Mul, Sub};
+use std::ops::{Add, AddAssign, Div, Index, IndexMut, Mul, Sub, SubAssign};
 use crate::simulation::numerical::Numerical;
 
 #[derive(Debug, Clone)]
@@ -40,6 +40,54 @@ impl<T> Matrix<T> where T: Numerical {
             }
         }
         sum / weight
+    }
+
+    pub fn sum(&mut self) -> T {
+        let mut s = T::zero();
+        for x in &self.data {
+            s = s + *x;
+        }
+        s
+    }
+
+    pub fn avg(&mut self) -> T {
+        self.sum() / T::from(self.data.len()).unwrap()
+    }
+
+    pub fn max(&self) -> T {
+        let mut m = self.data[0];
+        for &x in &self.data {
+            if x > m {
+                m = x;
+            }
+        }
+        m
+    }
+
+    pub fn min(&self) -> T {
+        let mut m = self.data[0];
+        for &x in &self.data {
+            if x < m {
+                m = x;
+            }
+        }
+        m
+    }
+
+    pub fn apply_kernel(&self, row: usize, col: usize, kernel: &Matrix<T>) -> T {
+        let mut sum = T::zero();
+        let k_center_row = kernel.rows / 2;
+        let k_center_col = kernel.cols / 2;
+        for kr in 0..kernel.rows {
+            for kc in 0..kernel.cols {
+                let r = row as isize + kr as isize - k_center_row as isize;
+                let c = col as isize + kc as isize - k_center_col as isize;
+                if r >= 0 && r < self.rows as isize && c >= 0 && c < self.cols as isize {
+                    sum = sum + self[(r as usize, c as usize)] * kernel[(kr, kc)];
+                }
+            }
+        }
+        sum
     }
 
     pub fn is_boundary(&self, row: usize, col: usize) -> bool {
@@ -102,6 +150,34 @@ impl<T> Add for Matrix<T> where T: Numerical {
     }
 }
 
+impl<T> Add<T> for Matrix<T> where T: Numerical {
+    type Output = Self;
+
+    fn add(self, rhs: T) -> Self::Output {
+        self.map(|x| x + rhs)
+    }
+}
+
+impl<T> AddAssign for Matrix<T> where T: Numerical {
+    fn add_assign(&mut self, rhs: Self) {
+        if self.rows != rhs.rows || self.cols != rhs.cols {
+            panic!("Dimension mismatch in AddAssign");
+        }
+
+        for (a, b) in self.data.iter_mut().zip(rhs.data.iter()) {
+            *a = *a + *b;
+        }
+    }
+}
+
+impl<T> AddAssign<T> for Matrix<T> where T: Numerical {
+    fn add_assign(&mut self, rhs: T) {
+        for a in self.data.iter_mut() {
+            *a = *a + rhs;
+        }
+    }
+}
+
 impl<T> Sub for Matrix<T> where T: Numerical {
     type Output = Result<Self, MatrixOperationError>;
 
@@ -123,6 +199,34 @@ impl<T> Sub for Matrix<T> where T: Numerical {
     }
 }
 
+impl<T> Sub<T> for Matrix<T> where T: Numerical {
+    type Output = Self;
+
+    fn sub(self, rhs: T) -> Self::Output {
+        self.map(|x| x - rhs)
+    }
+}
+
+impl<T> SubAssign for Matrix<T> where T: Numerical {
+    fn sub_assign(&mut self, rhs: Self) {
+        if self.rows != rhs.rows || self.cols != rhs.cols {
+            panic!("Dimension mismatch in SubAssign");
+        }
+
+        for (a, b) in self.data.iter_mut().zip(rhs.data.iter()) {
+            *a = *a - *b;
+        }
+    }
+}
+
+impl<T> SubAssign<T> for Matrix<T> where T: Numerical {
+    fn sub_assign(&mut self, rhs: T) {
+        for a in self.data.iter_mut() {
+            *a = *a - rhs;
+        }
+    }
+}
+
 impl<T> Mul<T> for Matrix<T> where T: Numerical {
     type Output = Self;
 
@@ -136,5 +240,28 @@ impl<T> Div<T> for Matrix<T> where T: Numerical {
 
     fn div(self, rhs: T) -> Self::Output {
         self.map(|x| x / rhs)
+    }
+}
+
+impl<T> std::fmt::Display for Matrix<T> where T: Numerical + std::fmt::Display {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        writeln!(f, "Matrix ({}x{}): [", self.rows, self.cols)?;
+        for row in 0..self.rows {
+            write!(f, "  [")?;
+            for col in 0..self.cols {
+                if col < self.cols - 1 {
+                    write!(f, "{:<10.3}, ", self[(row, col)])?;
+                } else {
+                    write!(f, "{:<10.3} ", self[(row, col)])?;
+                }
+            }
+            if row < self.rows - 1 {
+                writeln!(f, "],")?;
+            } else {
+                writeln!(f, "]")?;
+            }
+        }
+        writeln!(f, "]")?;
+        Ok(())
     }
 }

@@ -7,6 +7,49 @@ impl Simulation {
         field_colors[i % field_colors.len()]
     }
 
+    pub async fn handle_events(&mut self) {
+        let (rows, cols) = self.config.grid_size;
+        let (width, height) = screen_size();
+        let mouse_wheel = mouse_wheel();
+        let min_dim = width.min(height);
+        let cell_width = min_dim / cols as f32;
+        let cell_height = min_dim / rows as f32;
+
+        let ctrl_down = is_key_down(KeyCode::LeftControl);
+        let mouse_mult = if ctrl_down { 5.0 } else { 1.0 };
+        self.mouse_info.scale = (self.mouse_info.scale + mouse_wheel.1 * mouse_mult).clamp(0.0, 100.0);
+
+        let (mouse_down, value) = if is_mouse_button_down(MouseButton::Left) {
+            (true, 1.0)
+        } else if is_mouse_button_down(MouseButton::Right) {
+            (true, -1.0)
+        } else if is_mouse_button_down(MouseButton::Middle) {
+            (true, 0.0)
+        } else {
+            (false, 0.0)
+        };
+        let size = (self.mouse_info.scale).round() as isize;
+
+        if mouse_down {
+            let mouse_pos = mouse_position();
+            let col = ((mouse_pos.0 - (width - min_dim) / 2.0) / cell_width).floor() as usize;
+            let row = ((mouse_pos.1 - (height - min_dim) / 2.0) / cell_height).floor() as usize;
+            self.mouse_info.last_clicked_cell = Some((row, col));
+            for dr in -size..=size {
+                for dc in -size..=size {
+                    let r = row as isize + dr;
+                    let c = col as isize + dc;       
+                    if r >= 0 && r < rows as isize && c >= 0 && c < cols as isize && dr * dr + dc * dc <= size * size{
+                        for field in &mut self.fields {
+                            field.height[(r as usize, c as usize)] = value;
+                            field.velocity[(r as usize, c as usize)] = 0.0;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     pub async fn render(&mut self) {
         clear_background(BLACK);
         let (rows, cols) = self.config.grid_size;
@@ -43,36 +86,8 @@ impl Simulation {
                 );
             }
         }
-        let mouse_wheel = mouse_wheel();
-        self.mouse_info.scale = (self.mouse_info.scale + mouse_wheel.1 * 0.5).clamp(0.0, 10.0);
-
-        let value = if is_mouse_button_down(MouseButton::Left) {
-            1.0
-        } else if is_mouse_button_down(MouseButton::Right) {
-            -1.0
-        } else {
-            0.0
-        };
-        let size = (self.mouse_info.scale).round() as isize;
-
-        if value != 0.0 {
-            let mouse_pos = mouse_position();
-            let col = ((mouse_pos.0 - (width - min_dim) / 2.0) / cell_width).floor() as usize;
-            let row = ((mouse_pos.1 - (height - min_dim) / 2.0) / cell_height).floor() as usize;
-            self.mouse_info.last_clicked_cell = Some((row, col));
-            for dr in -size..=size {
-                for dc in -size..=size {
-                    let r = row as isize + dr;
-                    let c = col as isize + dc;       
-                    if r >= 0 && r < rows as isize && c >= 0 && c < cols as isize && dr * dr + dc * dc <= size * size{
-                        for field in &mut self.fields {
-                            field.height[(r as usize, c as usize)] = value;
-                        }
-                    }
-                }
-            }
-        }
         let fps = get_fps();
+        let size = self.mouse_info.scale.round() as usize;
         let fps_str = format!("FPS: {}, Size: {}", fps, size);
         draw_rectangle(10.0, 10.0, fps_str.len() as f32 * 9.0 + 5.0, 30.0, Color::from_rgba(0, 0, 0, 150));
         draw_text(&fps_str, 15.0, 30.0, 20.0, WHITE);
